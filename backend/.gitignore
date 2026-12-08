@@ -1,0 +1,103 @@
+# ----- Environment & Secrets --------------------------------
+.env
+.env.local
+.env.production
+.env.staging
+*.pem
+*.key
+
+# ----- Compiled Binaries ------------------------------------
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# ----- Go Build Cache & Test Artifacts ----------------------
+*.test
+*.out
+coverage.out
+coverage.html
+
+# ----- Go Workspace -----------------------------------------
+go.work
+go.work.sum
+
+# ----- sqlc Generated Files (optional) ----------------------
+# Uncomment the lines below if you prefer to generate these
+# on the fly rather than committing them.
+# internal/repository/db/*.go
+
+# ----- Editor & OS ------------------------------------------
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# JetBrains (GoLand, IntelliJ)
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+Desktop.ini
+$RECYCLE.BIN/
+*.cab
+*.msi
+*.msix
+*.msm
+*.msp
+*.lnk
+
+# Linux
+*~
+.fuse_hidden*
+.directory
+.Trash-*
+.nfs*
+
+# ----- Docker -----------------------------------------------
+# Keep docker-compose.yml but ignore any local overrides
+docker-compose.override.yml
+docker-compose.local.yml
+
+# ----- Logs -------------------------------------------------
+*.log
+logs/
+
+# ----- Temporary Files --------------------------------------
+tmp/
+temp/
+*.tmp
+*.swp
+*.swo
+
+# ----- Test Coverage ----------------------------------------
+coverage/
+
+# ----- Air (live reload tool) -------------------------------
+tmp/
+
+# ----- Build Output -----------------------------------------
+dist/
+build/

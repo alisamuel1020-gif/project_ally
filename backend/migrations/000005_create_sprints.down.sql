@@ -1,0 +1,2 @@
+ALTER TABLE issues DROP CONSTRAINT IF EXISTS fk_issues_sprint;
+DROP TABLE IF EXISTS sprints;

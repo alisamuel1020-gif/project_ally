@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ally_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ally_user
+      POSTGRES_PASSWORD: ally_pass
+      POSTGRES_DB: ally_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - ally_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  ally_postgres_data:

@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS comments;
+DROP TABLE IF EXISTS issue_labels;
+DROP TABLE IF EXISTS labels;

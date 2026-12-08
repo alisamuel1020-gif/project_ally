@@ -1,0 +1,47 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Frontend dependencies
+frontend/node_modules/
+frontend/.pnp
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/coverage/
+frontend/.vercel/
+
+# Frontend generated files
+frontend/*.tsbuildinfo
+frontend/next-env.d.ts
+
+# Backend build artifacts
+backend/bin/
+backend/dist/
+backend/build/
+backend/*.exe
+backend/*.test
+backend/*.out
+backend/coverage/
+backend/tmp/
+backend/temp/
+
+# Logs
+*.log
+
+# Editor and operating system files
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Temporary files
+*.tmp
+*~
+
+# Unexplained empty files from previous commands
+backend/frontend@0.1.0
+backend/next
