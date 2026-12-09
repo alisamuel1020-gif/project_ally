@@ -13,6 +13,9 @@ import {
   Loader2,
   AlertCircle,
   Trash2,
+  Pencil,
+  Archive,
+  RotateCcw,
 } from 'lucide-react'
 
 import { toast } from 'sonner'
@@ -37,13 +40,17 @@ import {
 import {
   useProjects,
   useCreateProject,
+  useUpdateProject,
   useDeleteProject,
 } from '@/hooks/useProjects'
 
+import {
+  useMembers,
+  useWorkspaces,
+} from '@/hooks/useWorkspaces'
+
 import { useAuthStore } from '@/store/auth'
 import { useWorkspaceStore } from '@/store/workspace'
-
-import { useWorkspaces } from '@/hooks/useWorkspaces'
 
 export default function DashboardPage() {
   // Authentication
@@ -61,10 +68,19 @@ export default function DashboardPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [projectName, setProjectName] = useState('')
   const [projectDescription, setProjectDescription] = useState('')
+
+  const [projectToEdit, setProjectToEdit] = useState<Project | null>(null)
+  const [editProjectName, setEditProjectName] = useState('')
+  const [editProjectDescription, setEditProjectDescription] = useState('')
+
+  const [projectToChangeStatus, setProjectToChangeStatus] =
+    useState<Project | null>(null)
+
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null)
 
   // Project mutations
   const createProject = useCreateProject()
+  const updateProject = useUpdateProject()
   const deleteProject = useDeleteProject()
 
   // Fetch workspaces
@@ -106,6 +122,18 @@ export default function DashboardPage() {
 
   // Current workspace ID
   const workspaceId = currentWorkspace?.id ?? ''
+
+  // Fetch workspace members to determine the current user's role.
+  const {
+    data: members,
+    isLoading: membersLoading,
+  } = useMembers(workspaceId)
+
+  const currentMember = members?.find(
+    (member) => member.user_id === user?.id
+  )
+
+  const isWorkspaceAdmin = currentMember?.role === 'admin'
 
   // Fetch projects belonging to the selected workspace.
   const {
@@ -198,6 +226,95 @@ export default function DashboardPage() {
     }
   }
 
+  // Open the project editing dialog.
+  const openEditProject = (project: Project) => {
+    setProjectToEdit(project)
+    setEditProjectName(project.name)
+    setEditProjectDescription(project.description ?? '')
+  }
+
+  // Update project details.
+  const handleUpdateProject = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault()
+
+    if (!projectToEdit || !workspaceId) return
+
+    const name = editProjectName.trim()
+    const description = editProjectDescription.trim()
+
+    if (name.length < 2 || name.length > 100) {
+      toast.error('Project name must be between 2 and 100 characters')
+      return
+    }
+
+    try {
+      const updatedProject = await updateProject.mutateAsync({
+        projectId: projectToEdit.id,
+        workspaceId,
+        data: {
+          name,
+          description,
+        },
+      })
+
+      if (currentProject?.id === updatedProject.id) {
+        setCurrentProject(updatedProject)
+      }
+
+      toast.success('Project updated successfully')
+      setProjectToEdit(null)
+    } catch {
+      toast.error('Failed to update project. Please try again.')
+    }
+  }
+
+  // Archive or restore a project.
+  const handleProjectStatusChange = async () => {
+    if (!projectToChangeStatus || !workspaceId) return
+
+    const project = projectToChangeStatus
+    const newStatus =
+      project.status === 'active' ? 'archived' : 'active'
+
+    try {
+      const updatedProject = await updateProject.mutateAsync({
+        projectId: project.id,
+        workspaceId,
+        data: {
+          status: newStatus,
+        },
+      })
+
+      if (
+        newStatus === 'archived' &&
+        currentProject?.id === project.id
+      ) {
+        setCurrentProject(null)
+      } else if (
+        newStatus === 'active' &&
+        currentProject?.id === project.id
+      ) {
+        setCurrentProject(updatedProject)
+      }
+
+      toast.success(
+        newStatus === 'archived'
+          ? 'Project archived successfully'
+          : 'Project restored successfully'
+      )
+
+      setProjectToChangeStatus(null)
+    } catch {
+      toast.error(
+        newStatus === 'archived'
+          ? 'Failed to archive project. Please try again.'
+          : 'Failed to restore project. Please try again.'
+      )
+    }
+  }
+
   // Delete a project after confirmation.
   const handleDeleteProject = async () => {
     if (!projectToDelete || !workspaceId) return
@@ -274,9 +391,10 @@ export default function DashboardPage() {
             your projects, issues, and team activities will live.
           </p>
 
-            <p className="mt-5 text-sm text-slate-400">
-                Select the workspace icon below the Ally logo in the sidebar to create your first workspace.
-            </p>
+          <p className="mt-5 text-sm text-slate-400">
+            Select the workspace icon below the Ally logo in the sidebar
+            to create your first workspace.
+          </p>
         </div>
       </div>
     )
@@ -439,15 +557,51 @@ export default function DashboardPage() {
                         <FolderKanban className="h-5 w-5 text-violet-400" />
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setProjectToDelete(project)}
-                        aria-label={`Delete ${project.name}`}
-                        title="Delete project"
-                        className="rounded-md p-2 text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-400"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {isWorkspaceAdmin && !membersLoading && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditProject(project)}
+                            aria-label={`Edit ${project.name}`}
+                            title="Edit project"
+                            className="rounded-md p-2 text-slate-500 transition-colors hover:bg-violet-500/10 hover:text-violet-400"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setProjectToChangeStatus(project)}
+                            aria-label={
+                              project.status === 'active'
+                                ? `Archive ${project.name}`
+                                : `Restore ${project.name}`
+                            }
+                            title={
+                              project.status === 'active'
+                                ? 'Archive project'
+                                : 'Restore project'
+                            }
+                            className="rounded-md p-2 text-slate-500 transition-colors hover:bg-amber-500/10 hover:text-amber-400"
+                          >
+                            {project.status === 'active' ? (
+                              <Archive className="h-4 w-4" />
+                            ) : (
+                              <RotateCcw className="h-4 w-4" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setProjectToDelete(project)}
+                            aria-label={`Delete ${project.name}`}
+                            title="Delete project"
+                            className="rounded-md p-2 text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-400"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <Link
@@ -514,7 +668,6 @@ export default function DashboardPage() {
               className="space-y-5"
             >
 
-              {/* Project Name */}
               <div className="space-y-2">
                 <Label htmlFor="project-name">
                   Project Name
@@ -535,7 +688,6 @@ export default function DashboardPage() {
                 />
               </div>
 
-              {/* Project Description */}
               <div className="space-y-2">
                 <Label htmlFor="project-description">
                   Description
@@ -558,9 +710,7 @@ export default function DashboardPage() {
                 />
               </div>
 
-              {/* Dialog Actions */}
               <DialogFooter className="border-slate-800">
-
                 <Button
                   type="button"
                   variant="outline"
@@ -584,10 +734,180 @@ export default function DashboardPage() {
                     'Create Project'
                   )}
                 </Button>
-
               </DialogFooter>
 
             </form>
+          </DialogContent>
+        </Dialog>
+
+        {/* Edit Project Dialog */}
+        <Dialog
+          open={!!projectToEdit}
+          onOpenChange={(open) => {
+            if (!open && !updateProject.isPending) {
+              setProjectToEdit(null)
+            }
+          }}
+        >
+          <DialogContent className="border border-slate-800 bg-slate-900 text-white sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="text-xl">
+                Edit project
+              </DialogTitle>
+
+              <DialogDescription className="text-slate-400">
+                Update your project name and description.
+              </DialogDescription>
+            </DialogHeader>
+
+            <form
+              onSubmit={handleUpdateProject}
+              className="space-y-5"
+            >
+              <div className="space-y-2">
+                <Label htmlFor="edit-project-name">
+                  Project Name
+                </Label>
+
+                <Input
+                  id="edit-project-name"
+                  value={editProjectName}
+                  onChange={(event) =>
+                    setEditProjectName(event.target.value)
+                  }
+                  minLength={2}
+                  maxLength={100}
+                  required
+                  disabled={updateProject.isPending}
+                  className="border-slate-700 bg-slate-950 text-white"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="edit-project-description">
+                  Description
+                  <span className="ml-2 text-xs text-slate-500">
+                    Optional
+                  </span>
+                </Label>
+
+                <Textarea
+                  id="edit-project-description"
+                  value={editProjectDescription}
+                  onChange={(event) =>
+                    setEditProjectDescription(event.target.value)
+                  }
+                  rows={4}
+                  disabled={updateProject.isPending}
+                  className="resize-none border-slate-700 bg-slate-950 text-white"
+                />
+              </div>
+
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={updateProject.isPending}
+                  onClick={() => setProjectToEdit(null)}
+                >
+                  Cancel
+                </Button>
+
+                <Button
+                  type="submit"
+                  disabled={updateProject.isPending}
+                  className="bg-violet-600 text-white hover:bg-violet-700"
+                >
+                  {updateProject.isPending ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    'Save Changes'
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        {/* Archive / Restore Confirmation Dialog */}
+        <Dialog
+          open={!!projectToChangeStatus}
+          onOpenChange={(open) => {
+            if (!open && !updateProject.isPending) {
+              setProjectToChangeStatus(null)
+            }
+          }}
+        >
+          <DialogContent className="border border-slate-800 bg-slate-900 text-white sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-xl">
+                {projectToChangeStatus?.status === 'active' ? (
+                  <Archive className="h-5 w-5 text-amber-400" />
+                ) : (
+                  <RotateCcw className="h-5 w-5 text-emerald-400" />
+                )}
+
+                {projectToChangeStatus?.status === 'active'
+                  ? 'Archive project?'
+                  : 'Restore project?'}
+              </DialogTitle>
+
+              <DialogDescription className="pt-2 text-slate-400">
+                {projectToChangeStatus?.status === 'active' ? (
+                  <>
+                    Are you sure you want to archive{' '}
+                    <span className="font-semibold text-white">
+                      {projectToChangeStatus?.name}
+                    </span>
+                    ? You can restore it later.
+                  </>
+                ) : (
+                  <>
+                    Are you sure you want to restore{' '}
+                    <span className="font-semibold text-white">
+                      {projectToChangeStatus?.name}
+                    </span>
+                    ? It will become active again.
+                  </>
+                )}
+              </DialogDescription>
+            </DialogHeader>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={updateProject.isPending}
+                onClick={() => setProjectToChangeStatus(null)}
+              >
+                Cancel
+              </Button>
+
+              <Button
+                type="button"
+                disabled={updateProject.isPending}
+                onClick={handleProjectStatusChange}
+                className={
+                  projectToChangeStatus?.status === 'active'
+                    ? 'bg-amber-600 text-white hover:bg-amber-700'
+                    : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                }
+              >
+                {updateProject.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Processing...
+                  </>
+                ) : projectToChangeStatus?.status === 'active' ? (
+                  'Archive Project'
+                ) : (
+                  'Restore Project'
+                )}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
