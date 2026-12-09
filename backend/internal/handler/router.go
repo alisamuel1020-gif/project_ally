@@ -65,6 +65,7 @@ func NewRouter(
 			// Projects
 			r.Post("/workspaces/{workspaceID}/projects", projectHandler.Create)
 			r.Get("/workspaces/{workspaceID}/projects", projectHandler.List)
+			r.Patch("/projects/{projectID}", projectHandler.Update)
 			r.Delete("/projects/{projectID}", projectHandler.Delete)
 
 			// Issues

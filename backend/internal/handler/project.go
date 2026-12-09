@@ -90,6 +90,42 @@ func (h *ProjectHandler) List(w http.ResponseWriter, r *http.Request) {
 	response.Success(w, result)
 }
 
+// Update handles PATCH /api/v1/projects/:projectID
+func (h *ProjectHandler) Update(w http.ResponseWriter, r *http.Request) {
+	claims := middleware.GetUserClaims(r)
+	projectID := chi.URLParam(r, "projectID")
+
+	var req model.UpdateProjectRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	if err := h.validate.Struct(req); err != nil {
+		response.Error(w, http.StatusBadRequest, formatValidationErrors(err))
+		return
+	}
+
+	result, err := h.projectService.Update(r.Context(), projectID, claims.UserID, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrProjectNotFound):
+			response.Error(w, http.StatusNotFound, "project not found")
+		case errors.Is(err, service.ErrForbidden):
+			response.Error(w, http.StatusForbidden, "only workspace admins can update projects")
+		case errors.Is(err, service.ErrInvalidProjectRequest):
+			response.Error(w, http.StatusBadRequest, "invalid project update request")
+		case errors.Is(err, service.ErrInvalidProjectStatus):
+			response.Error(w, http.StatusBadRequest, "project status must be active or archived")
+		default:
+			response.Error(w, http.StatusInternalServerError, "failed to update project")
+		}
+		return
+	}
+
+	response.Success(w, result)
+}
+
 // Delete handles DELETE /api/v1/projects/:projectID
 func (h *ProjectHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	claims := middleware.GetUserClaims(r)

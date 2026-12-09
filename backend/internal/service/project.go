@@ -5,11 +5,17 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/ali-samuel/ally/internal/model"
 	db "github.com/ali-samuel/ally/internal/repository/db"
+)
+
+var (
+	ErrInvalidProjectRequest = errors.New("invalid project update request")
+	ErrInvalidProjectStatus  = errors.New("invalid project status")
 )
 
 type ProjectService struct {
@@ -131,6 +137,87 @@ func toProjectResponse(p db.Project) *model.ProjectResponse {
 	}
 
 	return resp
+}
+
+// Update modifies project details or changes its active/archived status.
+// Only workspace admins can update projects.
+func (s *ProjectService) Update(
+	ctx context.Context,
+	projectID, requesterID string,
+	req model.UpdateProjectRequest,
+) (*model.ProjectResponse, error) {
+	projectUUID, err := uuid.Parse(projectID)
+	if err != nil {
+		return nil, ErrProjectNotFound
+	}
+
+	current, err := s.queries.GetProjectByID(ctx, projectUUID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrProjectNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("getting project: %w", err)
+	}
+
+	requesterUUID, err := uuid.Parse(requesterID)
+	if err != nil {
+		return nil, ErrForbidden
+	}
+
+	member, err := s.queries.GetWorkspaceMember(ctx, db.GetWorkspaceMemberParams{
+		WorkspaceID: current.WorkspaceID,
+		UserID:      requesterUUID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrForbidden
+	}
+	if err != nil {
+		return nil, fmt.Errorf("checking workspace membership: %w", err)
+	}
+
+	if member.Role != "admin" {
+		return nil, ErrForbidden
+	}
+
+	if req.Name == nil && req.Description == nil && req.Status == nil {
+		return nil, ErrInvalidProjectRequest
+	}
+
+	name := current.Name
+	if req.Name != nil {
+		name = strings.TrimSpace(*req.Name)
+		if len(name) < 2 || len(name) > 100 {
+			return nil, ErrInvalidProjectRequest
+		}
+	}
+
+	status := current.Status
+	if req.Status != nil {
+		if *req.Status != "active" && *req.Status != "archived" {
+			return nil, ErrInvalidProjectStatus
+		}
+		status = *req.Status
+	}
+
+	description := current.Description
+	if req.Description != nil {
+		description = sql.NullString{
+			String: *req.Description,
+			Valid:  true,
+		}
+	}
+
+	updated, err := s.queries.UpdateProject(ctx, db.UpdateProjectParams{
+		ID:          projectUUID,
+		Name:        name,
+		Description: description,
+		Status:      status,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("updating project: %w", err)
+	}
+
+	return toProjectResponse(updated), nil
 }
 
 // Delete removes a project. Only workspace admins can delete projects.

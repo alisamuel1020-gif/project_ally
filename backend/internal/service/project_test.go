@@ -177,3 +177,207 @@ func TestProjectListAuthorization(t *testing.T) {
 		assert.ErrorIs(t, err, service.ErrForbidden)
 	})
 }
+
+func TestProjectUpdateAuthorizationAndValidation(t *testing.T) {
+	projectService, workspaceService, queries := setupProjectService(t)
+
+	ownerID := createProjectTestUser(t, queries, "Project Update Owner")
+	memberID := createProjectTestUser(t, queries, "Project Update Member")
+	outsiderID := createProjectTestUser(t, queries, "Project Update Outsider")
+
+	workspace := createProjectTestWorkspace(t, workspaceService, ownerID)
+	addProjectTestMember(t, queries, workspace.ID, memberID)
+
+	createProject := func(t *testing.T) *model.ProjectResponse {
+		t.Helper()
+
+		project, err := projectService.Create(
+			context.Background(),
+			workspace.ID,
+			ownerID,
+			model.CreateProjectRequest{
+				Name:        "Original Project",
+				Description: "Original description",
+			},
+		)
+		require.NoError(t, err)
+		require.NotNil(t, project)
+
+		return project
+	}
+
+	t.Run("admin can update project details", func(t *testing.T) {
+		project := createProject(t)
+
+		newName := "Updated Project"
+		newDescription := "Updated project description"
+
+		updated, err := projectService.Update(
+			context.Background(),
+			project.ID,
+			ownerID,
+			model.UpdateProjectRequest{
+				Name:        &newName,
+				Description: &newDescription,
+			},
+		)
+
+		require.NoError(t, err)
+		assert.Equal(t, newName, updated.Name)
+		require.NotNil(t, updated.Description)
+		assert.Equal(t, newDescription, *updated.Description)
+		assert.Equal(t, "active", updated.Status)
+	})
+
+	t.Run("admin can archive and restore project", func(t *testing.T) {
+		project := createProject(t)
+
+		archivedStatus := "archived"
+		archived, err := projectService.Update(
+			context.Background(),
+			project.ID,
+			ownerID,
+			model.UpdateProjectRequest{Status: &archivedStatus},
+		)
+
+		require.NoError(t, err)
+		assert.Equal(t, "archived", archived.Status)
+
+		activeStatus := "active"
+		restored, err := projectService.Update(
+			context.Background(),
+			project.ID,
+			ownerID,
+			model.UpdateProjectRequest{Status: &activeStatus},
+		)
+
+		require.NoError(t, err)
+		assert.Equal(t, "active", restored.Status)
+		assert.Equal(t, project.Name, restored.Name)
+	})
+
+	t.Run("partial update preserves unchanged fields", func(t *testing.T) {
+		project := createProject(t)
+
+		newName := "Renamed Project"
+		updated, err := projectService.Update(
+			context.Background(),
+			project.ID,
+			ownerID,
+			model.UpdateProjectRequest{Name: &newName},
+		)
+
+		require.NoError(t, err)
+		assert.Equal(t, newName, updated.Name)
+		require.NotNil(t, updated.Description)
+		assert.Equal(t, "Original description", *updated.Description)
+		assert.Equal(t, "active", updated.Status)
+	})
+
+	t.Run("rejects ordinary workspace member", func(t *testing.T) {
+		project := createProject(t)
+
+		newName := "Unauthorized Update"
+		_, err := projectService.Update(
+			context.Background(),
+			project.ID,
+			memberID,
+			model.UpdateProjectRequest{Name: &newName},
+		)
+
+		assert.ErrorIs(t, err, service.ErrForbidden)
+	})
+
+	t.Run("rejects non-member", func(t *testing.T) {
+		project := createProject(t)
+
+		newName := "Unauthorized Update"
+		_, err := projectService.Update(
+			context.Background(),
+			project.ID,
+			outsiderID,
+			model.UpdateProjectRequest{Name: &newName},
+		)
+
+		assert.ErrorIs(t, err, service.ErrForbidden)
+	})
+
+	t.Run("rejects invalid project ID", func(t *testing.T) {
+		newName := "Updated Project"
+		_, err := projectService.Update(
+			context.Background(),
+			"not-a-uuid",
+			ownerID,
+			model.UpdateProjectRequest{Name: &newName},
+		)
+
+		assert.ErrorIs(t, err, service.ErrProjectNotFound)
+	})
+
+	t.Run("rejects nonexistent project", func(t *testing.T) {
+		newName := "Updated Project"
+		_, err := projectService.Update(
+			context.Background(),
+			uuid.NewString(),
+			ownerID,
+			model.UpdateProjectRequest{Name: &newName},
+		)
+
+		assert.ErrorIs(t, err, service.ErrProjectNotFound)
+	})
+
+	t.Run("rejects invalid requester ID", func(t *testing.T) {
+		project := createProject(t)
+
+		newName := "Updated Project"
+		_, err := projectService.Update(
+			context.Background(),
+			project.ID,
+			"not-a-uuid",
+			model.UpdateProjectRequest{Name: &newName},
+		)
+
+		assert.ErrorIs(t, err, service.ErrForbidden)
+	})
+
+	t.Run("rejects empty update request", func(t *testing.T) {
+		project := createProject(t)
+
+		_, err := projectService.Update(
+			context.Background(),
+			project.ID,
+			ownerID,
+			model.UpdateProjectRequest{},
+		)
+
+		assert.ErrorIs(t, err, service.ErrInvalidProjectRequest)
+	})
+
+	t.Run("rejects invalid project status", func(t *testing.T) {
+		project := createProject(t)
+
+		invalidStatus := "pending"
+		_, err := projectService.Update(
+			context.Background(),
+			project.ID,
+			ownerID,
+			model.UpdateProjectRequest{Status: &invalidStatus},
+		)
+
+		assert.ErrorIs(t, err, service.ErrInvalidProjectStatus)
+	})
+
+	t.Run("rejects project name that is too short", func(t *testing.T) {
+		project := createProject(t)
+
+		invalidName := "A"
+		_, err := projectService.Update(
+			context.Background(),
+			project.ID,
+			ownerID,
+			model.UpdateProjectRequest{Name: &invalidName},
+		)
+
+		assert.ErrorIs(t, err, service.ErrInvalidProjectRequest)
+	})
+}
