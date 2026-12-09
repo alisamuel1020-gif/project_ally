@@ -50,6 +50,12 @@ func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 			response.Error(w, http.StatusNotFound, "workspace not found")
 			return
 		}
+
+		if errors.Is(err, service.ErrForbidden) {
+			response.Error(w, http.StatusForbidden, "you are not a member of this workspace")
+			return
+		}
+
 		response.Error(w, http.StatusInternalServerError, "failed to create project")
 		return
 	}
@@ -62,10 +68,21 @@ func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 // List handles GET /api/v1/workspaces/:workspaceID/projects
 func (h *ProjectHandler) List(w http.ResponseWriter, r *http.Request) {
+	claims := middleware.GetUserClaims(r)
 	workspaceID := chi.URLParam(r, "workspaceID")
 
-	result, err := h.projectService.ListByWorkspace(r.Context(), workspaceID)
+	result, err := h.projectService.ListByWorkspace(r.Context(), workspaceID, claims.UserID)
 	if err != nil {
+		if errors.Is(err, service.ErrWorkspaceNotFound) {
+			response.Error(w, http.StatusNotFound, "workspace not found")
+			return
+		}
+
+		if errors.Is(err, service.ErrForbidden) {
+			response.Error(w, http.StatusForbidden, "you are not a member of this workspace")
+			return
+		}
+
 		response.Error(w, http.StatusInternalServerError, "failed to list projects")
 		return
 	}
