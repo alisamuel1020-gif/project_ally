@@ -149,7 +149,7 @@ func (q *Queries) ListSprintsByProject(ctx context.Context, projectID uuid.UUID)
 	return items, nil
 }
 
-const removeIssueFromSprint = `-- name: RemoveIssueFromSprint :exec
+const removeIssueFromSprint = `-- name: RemoveIssueFromSprint :execrows
 UPDATE issues SET sprint_id = NULL, updated_at = NOW()
 WHERE id = $1 AND sprint_id = $2
 `
@@ -159,9 +159,12 @@ type RemoveIssueFromSprintParams struct {
 	SprintID uuid.NullUUID `json:"sprint_id"`
 }
 
-func (q *Queries) RemoveIssueFromSprint(ctx context.Context, arg RemoveIssueFromSprintParams) error {
-	_, err := q.db.ExecContext(ctx, removeIssueFromSprint, arg.ID, arg.SprintID)
-	return err
+func (q *Queries) RemoveIssueFromSprint(ctx context.Context, arg RemoveIssueFromSprintParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, removeIssueFromSprint, arg.ID, arg.SprintID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateSprint = `-- name: UpdateSprint :one

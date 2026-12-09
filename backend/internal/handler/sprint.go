@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-playground/validator/v10"
 
+	"github.com/ali-samuel/ally/internal/middleware"
 	"github.com/ali-samuel/ally/internal/model"
 	"github.com/ali-samuel/ally/internal/service"
 	"github.com/ali-samuel/ally/pkg/response"
@@ -25,8 +26,30 @@ func NewSprintHandler(sprintService *service.SprintService) *SprintHandler {
 	}
 }
 
+func writeSprintServiceError(w http.ResponseWriter, err error, action string) {
+	switch {
+	case errors.Is(err, service.ErrForbidden):
+		response.Error(w, http.StatusForbidden, "you do not have permission to access this sprint")
+	case errors.Is(err, service.ErrProjectNotFound):
+		response.Error(w, http.StatusNotFound, "project not found")
+	case errors.Is(err, service.ErrSprintNotFound):
+		response.Error(w, http.StatusNotFound, "sprint not found")
+	case errors.Is(err, service.ErrIssueNotFound):
+		response.Error(w, http.StatusNotFound, "issue not found")
+	case errors.Is(err, service.ErrIssueNotInSprint):
+		response.Error(w, http.StatusNotFound, "issue is not assigned to this sprint")
+	case errors.Is(err, service.ErrInvalidSprintRequest):
+		response.Error(w, http.StatusBadRequest, "invalid sprint request")
+	case errors.Is(err, service.ErrActiveSprintExists):
+		response.Error(w, http.StatusConflict, "project already has an active sprint")
+	default:
+		response.Error(w, http.StatusInternalServerError, action)
+	}
+}
+
 // Create handles POST /api/v1/projects/:projectID/sprints
 func (h *SprintHandler) Create(w http.ResponseWriter, r *http.Request) {
+	claims := middleware.GetUserClaims(r)
 	projectID := chi.URLParam(r, "projectID")
 
 	var req model.CreateSprintRequest
@@ -40,13 +63,14 @@ func (h *SprintHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.sprintService.Create(r.Context(), projectID, req)
+	result, err := h.sprintService.Create(
+		r.Context(),
+		projectID,
+		claims.UserID,
+		req,
+	)
 	if err != nil {
-		if errors.Is(err, service.ErrProjectNotFound) {
-			response.Error(w, http.StatusNotFound, "project not found")
-			return
-		}
-		response.Error(w, http.StatusInternalServerError, "failed to create sprint")
+		writeSprintServiceError(w, err, "failed to create sprint")
 		return
 	}
 
@@ -58,11 +82,16 @@ func (h *SprintHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 // List handles GET /api/v1/projects/:projectID/sprints
 func (h *SprintHandler) List(w http.ResponseWriter, r *http.Request) {
+	claims := middleware.GetUserClaims(r)
 	projectID := chi.URLParam(r, "projectID")
 
-	result, err := h.sprintService.ListByProject(r.Context(), projectID)
+	result, err := h.sprintService.ListByProject(
+		r.Context(),
+		projectID,
+		claims.UserID,
+	)
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "failed to list sprints")
+		writeSprintServiceError(w, err, "failed to list sprints")
 		return
 	}
 
@@ -71,6 +100,7 @@ func (h *SprintHandler) List(w http.ResponseWriter, r *http.Request) {
 
 // Update handles PUT /api/v1/sprints/:sprintID
 func (h *SprintHandler) Update(w http.ResponseWriter, r *http.Request) {
+	claims := middleware.GetUserClaims(r)
 	sprintID := chi.URLParam(r, "sprintID")
 
 	var req model.UpdateSprintRequest
@@ -84,16 +114,14 @@ func (h *SprintHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.sprintService.Update(r.Context(), sprintID, req)
+	result, err := h.sprintService.Update(
+		r.Context(),
+		sprintID,
+		claims.UserID,
+		req,
+	)
 	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrSprintNotFound):
-			response.Error(w, http.StatusNotFound, "sprint not found")
-		case errors.Is(err, service.ErrActiveSprintExists):
-			response.Error(w, http.StatusConflict, "project already has an active sprint")
-		default:
-			response.Error(w, http.StatusInternalServerError, "failed to update sprint")
-		}
+		writeSprintServiceError(w, err, "failed to update sprint")
 		return
 	}
 
@@ -102,6 +130,7 @@ func (h *SprintHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 // AddIssue handles POST /api/v1/sprints/:sprintID/issues
 func (h *SprintHandler) AddIssue(w http.ResponseWriter, r *http.Request) {
+	claims := middleware.GetUserClaims(r)
 	sprintID := chi.URLParam(r, "sprintID")
 
 	var body struct {
@@ -116,37 +145,38 @@ func (h *SprintHandler) AddIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.sprintService.AddIssue(r.Context(), sprintID, body.IssueID); err != nil {
-		switch {
-		case errors.Is(err, service.ErrSprintNotFound):
-			response.Error(w, http.StatusNotFound, "sprint not found")
-		case errors.Is(err, service.ErrIssueNotFound):
-			response.Error(w, http.StatusNotFound, "issue not found")
-		default:
-			response.Error(w, http.StatusInternalServerError, "failed to add issue to sprint")
-		}
+	if err := h.sprintService.AddIssue(
+		r.Context(),
+		sprintID,
+		body.IssueID,
+		claims.UserID,
+	); err != nil {
+		writeSprintServiceError(w, err, "failed to add issue to sprint")
 		return
 	}
 
-	response.Success(w, map[string]string{"message": "issue added to sprint"})
+	response.Success(w, map[string]string{
+		"message": "issue added to sprint",
+	})
 }
 
 // RemoveIssue handles DELETE /api/v1/sprints/:sprintID/issues/:issueID
 func (h *SprintHandler) RemoveIssue(w http.ResponseWriter, r *http.Request) {
+	claims := middleware.GetUserClaims(r)
 	sprintID := chi.URLParam(r, "sprintID")
-	issueID  := chi.URLParam(r, "issueID")
+	issueID := chi.URLParam(r, "issueID")
 
-	if err := h.sprintService.RemoveIssue(r.Context(), sprintID, issueID); err != nil {
-		switch {
-		case errors.Is(err, service.ErrSprintNotFound):
-			response.Error(w, http.StatusNotFound, "sprint not found")
-		case errors.Is(err, service.ErrIssueNotFound):
-			response.Error(w, http.StatusNotFound, "issue not found")
-		default:
-			response.Error(w, http.StatusInternalServerError, "failed to remove issue from sprint")
-		}
+	if err := h.sprintService.RemoveIssue(
+		r.Context(),
+		sprintID,
+		issueID,
+		claims.UserID,
+	); err != nil {
+		writeSprintServiceError(w, err, "failed to remove issue from sprint")
 		return
 	}
 
-	response.Success(w, map[string]string{"message": "issue removed from sprint"})
+	response.Success(w, map[string]string{
+		"message": "issue removed from sprint",
+	})
 }

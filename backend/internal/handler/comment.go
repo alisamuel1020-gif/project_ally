@@ -20,12 +20,15 @@ type CommentHandler struct {
 }
 
 func NewCommentHandler(commentService *service.CommentService) *CommentHandler {
-	return &CommentHandler{commentService: commentService, validate: validator.New()}
+	return &CommentHandler{
+		commentService: commentService,
+		validate:       validator.New(),
+	}
 }
 
-// Create handles POST /api/v1/issues/:issueID/comments
+// Create handles POST /api/v1/issues/:issueID/comments.
 func (h *CommentHandler) Create(w http.ResponseWriter, r *http.Request) {
-	claims  := middleware.GetUserClaims(r)
+	claims := middleware.GetUserClaims(r)
 	issueID := chi.URLParam(r, "issueID")
 
 	var req model.CreateCommentRequest
@@ -33,40 +36,68 @@ func (h *CommentHandler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+
 	if err := h.validate.Struct(req); err != nil {
 		response.Error(w, http.StatusBadRequest, formatValidationErrors(err))
 		return
 	}
 
-	result, err := h.commentService.Create(r.Context(), issueID, claims.UserID, req.Body)
+	result, err := h.commentService.Create(
+		r.Context(),
+		issueID,
+		claims.UserID,
+		req.Body,
+	)
 	if err != nil {
-		if errors.Is(err, service.ErrIssueNotFound) {
-			response.Error(w, http.StatusNotFound, "issue not found")
-			return
+		switch {
+		case errors.Is(err, service.ErrIssueNotFound),
+			errors.Is(err, service.ErrProjectNotFound):
+			response.Error(w, http.StatusNotFound, "issue or project not found")
+		case errors.Is(err, service.ErrForbidden):
+			response.Error(w, http.StatusForbidden, "workspace membership or role required")
+		case errors.Is(err, service.ErrInvalidCommentBody):
+			response.Error(w, http.StatusBadRequest, "comment body must not be empty")
+		default:
+			response.Error(w, http.StatusInternalServerError, "failed to create comment")
 		}
-		response.Error(w, http.StatusInternalServerError, "failed to create comment")
 		return
 	}
 
-	response.JSON(w, http.StatusCreated, map[string]any{"success": true, "data": result})
+	response.JSON(w, http.StatusCreated, map[string]any{
+		"success": true,
+		"data":    result,
+	})
 }
 
-// List handles GET /api/v1/issues/:issueID/comments
+// List handles GET /api/v1/issues/:issueID/comments.
 func (h *CommentHandler) List(w http.ResponseWriter, r *http.Request) {
+	claims := middleware.GetUserClaims(r)
 	issueID := chi.URLParam(r, "issueID")
 
-	result, err := h.commentService.ListByIssue(r.Context(), issueID)
+	result, err := h.commentService.ListByIssue(
+		r.Context(),
+		issueID,
+		claims.UserID,
+	)
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "failed to list comments")
+		switch {
+		case errors.Is(err, service.ErrIssueNotFound),
+			errors.Is(err, service.ErrProjectNotFound):
+			response.Error(w, http.StatusNotFound, "issue or project not found")
+		case errors.Is(err, service.ErrForbidden):
+			response.Error(w, http.StatusForbidden, "workspace membership required")
+		default:
+			response.Error(w, http.StatusInternalServerError, "failed to list comments")
+		}
 		return
 	}
 
 	response.Success(w, result)
 }
 
-// Update handles PUT /api/v1/comments/:commentID
+// Update handles PUT /api/v1/comments/:commentID.
 func (h *CommentHandler) Update(w http.ResponseWriter, r *http.Request) {
-	claims    := middleware.GetUserClaims(r)
+	claims := middleware.GetUserClaims(r)
 	commentID := chi.URLParam(r, "commentID")
 
 	var req model.UpdateCommentRequest
@@ -74,37 +105,62 @@ func (h *CommentHandler) Update(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+
 	if err := h.validate.Struct(req); err != nil {
 		response.Error(w, http.StatusBadRequest, formatValidationErrors(err))
 		return
 	}
 
-	result, err := h.commentService.Update(r.Context(), commentID, claims.UserID, req.Body)
+	result, err := h.commentService.Update(
+		r.Context(),
+		commentID,
+		claims.UserID,
+		req.Body,
+	)
 	if err != nil {
-		if errors.Is(err, service.ErrNotCommentAuthor) {
-			response.Error(w, http.StatusForbidden, "not the comment author")
-			return
+		switch {
+		case errors.Is(err, service.ErrCommentNotFound):
+			response.Error(w, http.StatusNotFound, "comment not found")
+		case errors.Is(err, service.ErrForbidden):
+			response.Error(w, http.StatusForbidden, "workspace membership or role required")
+		case errors.Is(err, service.ErrNotCommentAuthor):
+			response.Error(w, http.StatusForbidden, "only the comment author can update it")
+		case errors.Is(err, service.ErrInvalidCommentBody):
+			response.Error(w, http.StatusBadRequest, "comment body must not be empty")
+		default:
+			response.Error(w, http.StatusInternalServerError, "failed to update comment")
 		}
-		response.Error(w, http.StatusInternalServerError, "failed to update comment")
 		return
 	}
 
 	response.Success(w, result)
 }
 
-// Delete handles DELETE /api/v1/comments/:commentID
+// Delete handles DELETE /api/v1/comments/:commentID.
 func (h *CommentHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	claims    := middleware.GetUserClaims(r)
+	claims := middleware.GetUserClaims(r)
 	commentID := chi.URLParam(r, "commentID")
 
-	if err := h.commentService.Delete(r.Context(), commentID, claims.UserID); err != nil {
-		if errors.Is(err, service.ErrNotCommentAuthor) {
-			response.Error(w, http.StatusForbidden, "not the comment author")
-			return
+	err := h.commentService.Delete(
+		r.Context(),
+		commentID,
+		claims.UserID,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrCommentNotFound):
+			response.Error(w, http.StatusNotFound, "comment not found")
+		case errors.Is(err, service.ErrForbidden):
+			response.Error(w, http.StatusForbidden, "workspace membership or role required")
+		case errors.Is(err, service.ErrNotCommentAuthor):
+			response.Error(w, http.StatusForbidden, "only the comment author can delete it")
+		default:
+			response.Error(w, http.StatusInternalServerError, "failed to delete comment")
 		}
-		response.Error(w, http.StatusInternalServerError, "failed to delete comment")
 		return
 	}
 
-	response.Success(w, map[string]string{"message": "comment deleted"})
+	response.Success(w, map[string]string{
+		"message": "comment deleted",
+	})
 }

@@ -14,8 +14,9 @@ SELECT * FROM issues WHERE id = $1;
 -- name: ListIssuesByProject :many
 SELECT * FROM issues
 WHERE project_id = $1
-  AND (NULLIF($2, '') IS NULL OR status   = NULLIF($2, ''))
+  AND (NULLIF($2, '') IS NULL OR status = NULLIF($2, ''))
   AND (NULLIF($3, '') IS NULL OR priority = NULLIF($3, ''))
+  AND (sqlc.narg(assignee_id)::uuid IS NULL OR assignee_id = sqlc.narg(assignee_id)::uuid)
 ORDER BY
     CASE priority
         WHEN 'urgent' THEN 1
@@ -25,21 +26,38 @@ ORDER BY
         ELSE               5
     END,
     created_at DESC
-LIMIT  $4
+LIMIT $4
 OFFSET $5;
 
 -- name: UpdateIssue :one
 UPDATE issues
 SET
-    title       = CASE WHEN $2 = '' THEN title       ELSE $2 END,
-    description = COALESCE($3, description),
-    status      = CASE WHEN $4 = '' THEN status      ELSE $4 END,
-    priority    = CASE WHEN $5 = '' THEN priority    ELSE $5 END,
-    assignee_id = COALESCE($6, assignee_id),
-    estimate    = COALESCE($7, estimate),
-    due_date    = COALESCE($8, due_date),
-    updated_at  = NOW()
-WHERE id = $1
+    title = CASE
+        WHEN sqlc.arg(title)::text = '' THEN title
+        ELSE sqlc.arg(title)::text
+    END,
+    description = COALESCE(sqlc.narg(description)::text, description),
+    status = CASE
+        WHEN sqlc.arg(status)::text = '' THEN status
+        ELSE sqlc.arg(status)::text
+    END,
+    priority = CASE
+        WHEN sqlc.arg(priority)::text = '' THEN priority
+        ELSE sqlc.arg(priority)::text
+    END,
+    assignee_id = CASE
+        WHEN sqlc.arg(assignee_id_set)::boolean
+        THEN sqlc.narg(assignee_id)::uuid
+        ELSE assignee_id
+    END,
+    estimate = COALESCE(sqlc.narg(estimate)::integer, estimate),
+    due_date = CASE
+        WHEN sqlc.arg(due_date_set)::boolean
+        THEN sqlc.narg(due_date)::date
+        ELSE due_date
+    END,
+    updated_at = NOW()
+WHERE id = sqlc.arg(id)::uuid
 RETURNING *;
 
 -- name: DeleteIssue :exec
@@ -48,5 +66,6 @@ DELETE FROM issues WHERE id = $1;
 -- name: CountIssuesByProject :one
 SELECT COUNT(*) FROM issues
 WHERE project_id = $1
-  AND (NULLIF($2, '') IS NULL OR status   = NULLIF($2, ''))
-  AND (NULLIF($3, '') IS NULL OR priority = NULLIF($3, ''));
+  AND (NULLIF($2, '') IS NULL OR status = NULLIF($2, ''))
+  AND (NULLIF($3, '') IS NULL OR priority = NULLIF($3, ''))
+  AND (sqlc.narg(assignee_id)::uuid IS NULL OR assignee_id = sqlc.narg(assignee_id)::uuid);

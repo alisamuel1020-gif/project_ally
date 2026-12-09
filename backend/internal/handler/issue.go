@@ -16,21 +16,19 @@ import (
 )
 
 type IssueHandler struct {
-	issueService    *service.IssueService
-	activityService *service.ActivityService
-	validate        *validator.Validate
+	issueService *service.IssueService
+	validate     *validator.Validate
 }
 
-func NewIssueHandler(issueService *service.IssueService, activityService *service.ActivityService) *IssueHandler {
+func NewIssueHandler(issueService *service.IssueService, _ *service.ActivityService) *IssueHandler {
 	return &IssueHandler{
-		issueService:    issueService,
-		activityService: activityService,
-		validate:        validator.New(),
+		issueService: issueService,
+		validate:     validator.New(),
 	}
 }
 
 func (h *IssueHandler) Create(w http.ResponseWriter, r *http.Request) {
-	claims    := middleware.GetUserClaims(r)
+	claims := middleware.GetUserClaims(r)
 	projectID := chi.URLParam(r, "projectID")
 
 	var req model.CreateIssueRequest
@@ -45,11 +43,16 @@ func (h *IssueHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.issueService.Create(r.Context(), projectID, claims.UserID, req)
 	if err != nil {
-		if errors.Is(err, service.ErrProjectNotFound) {
+		switch {
+		case errors.Is(err, service.ErrProjectNotFound):
 			response.Error(w, http.StatusNotFound, "project not found")
-			return
+		case errors.Is(err, service.ErrForbidden):
+			response.Error(w, http.StatusForbidden, "you do not have permission to create issues in this project")
+		case errors.Is(err, service.ErrInvalidIssueRequest):
+			response.Error(w, http.StatusBadRequest, "invalid issue request")
+		default:
+			response.Error(w, http.StatusInternalServerError, "failed to create issue")
 		}
-		response.Error(w, http.StatusInternalServerError, "failed to create issue")
 		return
 	}
 
@@ -57,15 +60,19 @@ func (h *IssueHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *IssueHandler) GetByID(w http.ResponseWriter, r *http.Request) {
+	claims := middleware.GetUserClaims(r)
 	issueID := chi.URLParam(r, "issueID")
 
-	result, err := h.issueService.GetByID(r.Context(), issueID)
+	result, err := h.issueService.GetByID(r.Context(), issueID, claims.UserID)
 	if err != nil {
-		if errors.Is(err, service.ErrIssueNotFound) {
+		switch {
+		case errors.Is(err, service.ErrIssueNotFound):
 			response.Error(w, http.StatusNotFound, "issue not found")
-			return
+		case errors.Is(err, service.ErrForbidden):
+			response.Error(w, http.StatusForbidden, "you do not have permission to view this issue")
+		default:
+			response.Error(w, http.StatusInternalServerError, "failed to get issue")
 		}
-		response.Error(w, http.StatusInternalServerError, "failed to get issue")
 		return
 	}
 
@@ -73,22 +80,30 @@ func (h *IssueHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *IssueHandler) List(w http.ResponseWriter, r *http.Request) {
+	claims := middleware.GetUserClaims(r)
 	projectID := chi.URLParam(r, "projectID")
 
 	filter := model.IssueFilter{
 		Page:     parseIntParam(r, "page", 1),
 		PageSize: parseIntParam(r, "page_size", 20),
 	}
-	if s := r.URL.Query().Get("status");   s != "" { filter.Status   = &s }
-	if p := r.URL.Query().Get("priority"); p != "" { filter.Priority = &p }
+	if s := r.URL.Query().Get("status"); s != "" {
+		filter.Status = &s
+	}
+	if p := r.URL.Query().Get("priority"); p != "" {
+		filter.Priority = &p
+	}
 
-	result, err := h.issueService.List(r.Context(), projectID, filter)
+	result, err := h.issueService.List(r.Context(), projectID, claims.UserID, filter)
 	if err != nil {
-		if errors.Is(err, service.ErrProjectNotFound) {
+		switch {
+		case errors.Is(err, service.ErrProjectNotFound):
 			response.Error(w, http.StatusNotFound, "project not found")
-			return
+		case errors.Is(err, service.ErrForbidden):
+			response.Error(w, http.StatusForbidden, "you do not have permission to view issues in this project")
+		default:
+			response.Error(w, http.StatusInternalServerError, "failed to list issues")
 		}
-		response.Error(w, http.StatusInternalServerError, "failed to list issues")
 		return
 	}
 
@@ -96,7 +111,7 @@ func (h *IssueHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *IssueHandler) Update(w http.ResponseWriter, r *http.Request) {
-	claims  := middleware.GetUserClaims(r)
+	claims := middleware.GetUserClaims(r)
 	issueID := chi.URLParam(r, "issueID")
 
 	var req model.UpdateIssueRequest
@@ -111,11 +126,16 @@ func (h *IssueHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.issueService.Update(r.Context(), issueID, claims.UserID, req)
 	if err != nil {
-		if errors.Is(err, service.ErrIssueNotFound) {
+		switch {
+		case errors.Is(err, service.ErrIssueNotFound):
 			response.Error(w, http.StatusNotFound, "issue not found")
-			return
+		case errors.Is(err, service.ErrForbidden):
+			response.Error(w, http.StatusForbidden, "you do not have permission to update this issue")
+		case errors.Is(err, service.ErrInvalidIssueRequest):
+			response.Error(w, http.StatusBadRequest, "invalid issue request")
+		default:
+			response.Error(w, http.StatusInternalServerError, "failed to update issue")
 		}
-		response.Error(w, http.StatusInternalServerError, "failed to update issue")
 		return
 	}
 
@@ -123,30 +143,47 @@ func (h *IssueHandler) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *IssueHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	claims  := middleware.GetUserClaims(r)
+	claims := middleware.GetUserClaims(r)
 	issueID := chi.URLParam(r, "issueID")
 
 	if err := h.issueService.Delete(r.Context(), issueID, claims.UserID); err != nil {
-		if errors.Is(err, service.ErrIssueNotFound) {
+		switch {
+		case errors.Is(err, service.ErrIssueNotFound):
 			response.Error(w, http.StatusNotFound, "issue not found")
-			return
+		case errors.Is(err, service.ErrForbidden):
+			response.Error(w, http.StatusForbidden, "you do not have permission to delete this issue")
+		default:
+			response.Error(w, http.StatusInternalServerError, "failed to delete issue")
 		}
-		response.Error(w, http.StatusInternalServerError, "failed to delete issue")
 		return
 	}
 
 	response.Success(w, map[string]string{"message": "issue deleted"})
 }
 
-// GetActivity handles GET /api/v1/issues/:issueID/activity
+// GetActivity handles GET /api/v1/issues/:issueID/activity.
 func (h *IssueHandler) GetActivity(w http.ResponseWriter, r *http.Request) {
-	issueID  := chi.URLParam(r, "issueID")
-	limit    := parseIntParam(r, "limit", 20)
-	offset   := parseIntParam(r, "offset", 0)
+	claims := middleware.GetUserClaims(r)
+	issueID := chi.URLParam(r, "issueID")
+	limit := parseIntParam(r, "limit", 20)
+	offset := parseIntParam(r, "offset", 0)
 
-	result, err := h.activityService.ListByEntity(r.Context(), model.EntityIssue, issueID, limit, offset)
+	result, err := h.issueService.ListActivity(
+		r.Context(),
+		issueID,
+		claims.UserID,
+		limit,
+		offset,
+	)
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "failed to get activity")
+		switch {
+		case errors.Is(err, service.ErrIssueNotFound):
+			response.Error(w, http.StatusNotFound, "issue not found")
+		case errors.Is(err, service.ErrForbidden):
+			response.Error(w, http.StatusForbidden, "you do not have permission to view this issue activity")
+		default:
+			response.Error(w, http.StatusInternalServerError, "failed to get activity")
+		}
 		return
 	}
 

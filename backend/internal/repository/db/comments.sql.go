@@ -52,6 +52,25 @@ func (q *Queries) DeleteComment(ctx context.Context, arg DeleteCommentParams) er
 	return err
 }
 
+const getCommentByID = `-- name: GetCommentByID :one
+SELECT id, issue_id, author_id, body, created_at, updated_at FROM comments
+WHERE id = $1
+`
+
+func (q *Queries) GetCommentByID(ctx context.Context, id uuid.UUID) (Comment, error) {
+	row := q.db.QueryRowContext(ctx, getCommentByID, id)
+	var i Comment
+	err := row.Scan(
+		&i.ID,
+		&i.IssueID,
+		&i.AuthorID,
+		&i.Body,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listCommentsByIssue = `-- name: ListCommentsByIssue :many
 SELECT id, issue_id, author_id, body, created_at, updated_at FROM comments
 WHERE issue_id = $1

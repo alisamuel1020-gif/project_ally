@@ -15,18 +15,25 @@ import (
 const countIssuesByProject = `-- name: CountIssuesByProject :one
 SELECT COUNT(*) FROM issues
 WHERE project_id = $1
-  AND (NULLIF($2, '') IS NULL OR status   = NULLIF($2, ''))
+  AND (NULLIF($2, '') IS NULL OR status = NULLIF($2, ''))
   AND (NULLIF($3, '') IS NULL OR priority = NULLIF($3, ''))
+  AND ($4::uuid IS NULL OR assignee_id = $4::uuid)
 `
 
 type CountIssuesByProjectParams struct {
-	ProjectID uuid.UUID   `json:"project_id"`
-	Column2   interface{} `json:"column_2"`
-	Column3   interface{} `json:"column_3"`
+	ProjectID  uuid.UUID     `json:"project_id"`
+	Column2    interface{}   `json:"column_2"`
+	Column3    interface{}   `json:"column_3"`
+	AssigneeID uuid.NullUUID `json:"assignee_id"`
 }
 
 func (q *Queries) CountIssuesByProject(ctx context.Context, arg CountIssuesByProjectParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countIssuesByProject, arg.ProjectID, arg.Column2, arg.Column3)
+	row := q.db.QueryRowContext(ctx, countIssuesByProject,
+		arg.ProjectID,
+		arg.Column2,
+		arg.Column3,
+		arg.AssigneeID,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -123,8 +130,9 @@ func (q *Queries) GetIssueByID(ctx context.Context, id uuid.UUID) (Issue, error)
 const listIssuesByProject = `-- name: ListIssuesByProject :many
 SELECT id, project_id, sprint_id, title, description, status, priority, assignee_id, reporter_id, estimate, due_date, created_at, updated_at FROM issues
 WHERE project_id = $1
-  AND (NULLIF($2, '') IS NULL OR status   = NULLIF($2, ''))
+  AND (NULLIF($2, '') IS NULL OR status = NULLIF($2, ''))
   AND (NULLIF($3, '') IS NULL OR priority = NULLIF($3, ''))
+  AND ($6::uuid IS NULL OR assignee_id = $6::uuid)
 ORDER BY
     CASE priority
         WHEN 'urgent' THEN 1
@@ -134,16 +142,17 @@ ORDER BY
         ELSE               5
     END,
     created_at DESC
-LIMIT  $4
+LIMIT $4
 OFFSET $5
 `
 
 type ListIssuesByProjectParams struct {
-	ProjectID uuid.UUID   `json:"project_id"`
-	Column2   interface{} `json:"column_2"`
-	Column3   interface{} `json:"column_3"`
-	Limit     int32       `json:"limit"`
-	Offset    int32       `json:"offset"`
+	ProjectID  uuid.UUID     `json:"project_id"`
+	Column2    interface{}   `json:"column_2"`
+	Column3    interface{}   `json:"column_3"`
+	Limit      int32         `json:"limit"`
+	Offset     int32         `json:"offset"`
+	AssigneeID uuid.NullUUID `json:"assignee_id"`
 }
 
 func (q *Queries) ListIssuesByProject(ctx context.Context, arg ListIssuesByProjectParams) ([]Issue, error) {
@@ -153,6 +162,7 @@ func (q *Queries) ListIssuesByProject(ctx context.Context, arg ListIssuesByProje
 		arg.Column3,
 		arg.Limit,
 		arg.Offset,
+		arg.AssigneeID,
 	)
 	if err != nil {
 		return nil, err
@@ -192,39 +202,60 @@ func (q *Queries) ListIssuesByProject(ctx context.Context, arg ListIssuesByProje
 const updateIssue = `-- name: UpdateIssue :one
 UPDATE issues
 SET
-    title       = CASE WHEN $2 = '' THEN title       ELSE $2 END,
-    description = COALESCE($3, description),
-    status      = CASE WHEN $4 = '' THEN status      ELSE $4 END,
-    priority    = CASE WHEN $5 = '' THEN priority    ELSE $5 END,
-    assignee_id = COALESCE($6, assignee_id),
-    estimate    = COALESCE($7, estimate),
-    due_date    = COALESCE($8, due_date),
-    updated_at  = NOW()
-WHERE id = $1
+    title = CASE
+        WHEN $1::text = '' THEN title
+        ELSE $1::text
+    END,
+    description = COALESCE($2::text, description),
+    status = CASE
+        WHEN $3::text = '' THEN status
+        ELSE $3::text
+    END,
+    priority = CASE
+        WHEN $4::text = '' THEN priority
+        ELSE $4::text
+    END,
+    assignee_id = CASE
+        WHEN $5::boolean
+        THEN $6::uuid
+        ELSE assignee_id
+    END,
+    estimate = COALESCE($7::integer, estimate),
+    due_date = CASE
+        WHEN $8::boolean
+        THEN $9::date
+        ELSE due_date
+    END,
+    updated_at = NOW()
+WHERE id = $10::uuid
 RETURNING id, project_id, sprint_id, title, description, status, priority, assignee_id, reporter_id, estimate, due_date, created_at, updated_at
 `
 
 type UpdateIssueParams struct {
-	ID          uuid.UUID      `json:"id"`
-	Column2     interface{}    `json:"column_2"`
-	Description sql.NullString `json:"description"`
-	Column4     interface{}    `json:"column_4"`
-	Column5     interface{}    `json:"column_5"`
-	AssigneeID  uuid.NullUUID  `json:"assignee_id"`
-	Estimate    sql.NullInt32  `json:"estimate"`
-	DueDate     sql.NullTime   `json:"due_date"`
+	Title         string         `json:"title"`
+	Description   sql.NullString `json:"description"`
+	Status        string         `json:"status"`
+	Priority      string         `json:"priority"`
+	AssigneeIDSet bool           `json:"assignee_id_set"`
+	AssigneeID    uuid.NullUUID  `json:"assignee_id"`
+	Estimate      sql.NullInt32  `json:"estimate"`
+	DueDateSet    bool           `json:"due_date_set"`
+	DueDate       sql.NullTime   `json:"due_date"`
+	ID            uuid.UUID      `json:"id"`
 }
 
 func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Issue, error) {
 	row := q.db.QueryRowContext(ctx, updateIssue,
-		arg.ID,
-		arg.Column2,
+		arg.Title,
 		arg.Description,
-		arg.Column4,
-		arg.Column5,
+		arg.Status,
+		arg.Priority,
+		arg.AssigneeIDSet,
 		arg.AssigneeID,
 		arg.Estimate,
+		arg.DueDateSet,
 		arg.DueDate,
+		arg.ID,
 	)
 	var i Issue
 	err := row.Scan(

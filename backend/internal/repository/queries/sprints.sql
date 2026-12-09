@@ -27,7 +27,7 @@ RETURNING *;
 UPDATE issues SET sprint_id = $1, updated_at = NOW()
 WHERE id = $2;
 
--- name: RemoveIssueFromSprint :exec
+-- name: RemoveIssueFromSprint :execrows
 UPDATE issues SET sprint_id = NULL, updated_at = NOW()
 WHERE id = $1 AND sprint_id = $2;
 
