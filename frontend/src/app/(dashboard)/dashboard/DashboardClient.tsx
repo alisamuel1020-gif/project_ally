@@ -270,12 +270,12 @@ export default function DashboardPage() {
           </h1>
 
           <p className="mt-3 text-slate-400">
-            You don't have a workspace yet. A workspace is where
+            You don&apos;t have a workspace yet. A workspace is where
             your projects, issues, and team activities will live.
           </p>
 
             <p className="mt-5 text-sm text-slate-400">
-                Select the workspace icon below the Ally logo in the sidebar to ceate your first workspace.
+                Select the workspace icon below the Ally logo in the sidebar to create your first workspace.
             </p>
         </div>
       </div>
@@ -298,7 +298,7 @@ export default function DashboardPage() {
             </h1>
 
             <p className="mt-2 text-sm text-slate-400">
-              Here's what's happening with your projects.
+              Here&apos;s what&apos;s happening with your projects.
             </p>
           </div>
 
@@ -409,7 +409,7 @@ export default function DashboardPage() {
                 </h3>
 
                 <p className="mt-2 text-sm text-slate-400">
-                  Your workspace doesn't have any projects.
+                  Your workspace doesn&apos;t have any projects.
                   Create your first project to get started.
                 </p>
 

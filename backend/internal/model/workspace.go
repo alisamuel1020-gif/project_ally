@@ -13,10 +13,11 @@ type UpdateWorkspaceRequest struct {
 	Name string `json:"name" validate:"required,min=2,max=100"`
 }
 
-// InviteMemberRequest is the body for POST /api/v1/workspaces/:id/members
+// InviteMemberRequest is the body for POST /api/v1/workspaces/:id/members.
+// It adds an existing user to a workspace using their registered email.
 type InviteMemberRequest struct {
-	UserID string `json:"user_id" validate:"required,uuid4"`
-	Role   string `json:"role"    validate:"required,oneof=admin member viewer"`
+	Email string `json:"email" validate:"required,email"`
+	Role  string `json:"role" validate:"required,oneof=admin member viewer"`
 }
 
 // UpdateMemberRoleRequest is the body for PUT /api/v1/workspaces/:id/members/:userId

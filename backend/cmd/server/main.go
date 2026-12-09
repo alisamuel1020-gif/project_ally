@@ -46,7 +46,7 @@ func main() {
 	queries := repodb.New(db)
 	activitySvc := service.NewActivityService(queries)
 	authSvc := service.NewAuthService(queries, cfg.JWTSecret)
-	workspaceSvc := service.NewWorkspaceService(queries)
+	workspaceSvc := service.NewWorkspaceService(db, queries)
 	projectSvc := service.NewProjectService(queries)
 	issueSvc := service.NewIssueService(queries, activitySvc)
 	sprintSvc := service.NewSprintService(queries)

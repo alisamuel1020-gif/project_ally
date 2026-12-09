@@ -223,7 +223,7 @@ export default function WorkspaceSwitcher() {
             !isError &&
             workspaces?.length === 0 && (
               <p className="px-2 py-3 text-sm text-slate-400">
-                You haven't joined any workspaces yet.
+                You haven&apos;t joined any workspaces yet.
               </p>
             )}
 

@@ -41,7 +41,7 @@ SET role = $3
 WHERE workspace_id = $1 AND user_id = $2
 RETURNING *;
 
--- name: RemoveWorkspaceMember :exec
+-- name: RemoveWorkspaceMember :execrows
 DELETE FROM workspace_members
 WHERE workspace_id = $1 AND user_id = $2;
 
@@ -51,3 +51,7 @@ FROM workspaces w
 JOIN workspace_members wm ON wm.workspace_id = w.id
 WHERE wm.user_id = $1
 ORDER BY w.created_at DESC;
+
+-- name: DeleteWorkspace :execrows
+DELETE FROM workspaces
+WHERE id = $1 AND owner_id = $2;

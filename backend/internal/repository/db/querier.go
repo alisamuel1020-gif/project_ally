@@ -27,6 +27,7 @@ type Querier interface {
 	DeleteIssue(ctx context.Context, id uuid.UUID) error
 	DeleteLabel(ctx context.Context, id uuid.UUID) error
 	DeleteProject(ctx context.Context, id uuid.UUID) error
+	DeleteWorkspace(ctx context.Context, arg DeleteWorkspaceParams) (int64, error)
 	GetActiveSprintByProject(ctx context.Context, projectID uuid.UUID) (Sprint, error)
 	GetIssueByID(ctx context.Context, id uuid.UUID) (Issue, error)
 	GetLabelByID(ctx context.Context, id uuid.UUID) (Label, error)
@@ -49,7 +50,7 @@ type Querier interface {
 	ListWorkspaceMembers(ctx context.Context, workspaceID uuid.UUID) ([]ListWorkspaceMembersRow, error)
 	RemoveIssueFromSprint(ctx context.Context, arg RemoveIssueFromSprintParams) error
 	RemoveLabelFromIssue(ctx context.Context, arg RemoveLabelFromIssueParams) error
-	RemoveWorkspaceMember(ctx context.Context, arg RemoveWorkspaceMemberParams) error
+	RemoveWorkspaceMember(ctx context.Context, arg RemoveWorkspaceMemberParams) (int64, error)
 	UpdateComment(ctx context.Context, arg UpdateCommentParams) (Comment, error)
 	UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Issue, error)
 	UpdateLabel(ctx context.Context, arg UpdateLabelParams) (Label, error)

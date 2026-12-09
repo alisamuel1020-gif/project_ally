@@ -55,8 +55,12 @@ func NewRouter(
 			r.Get("/workspaces/{workspaceID}/members", workspaceHandler.ListMembers)
 			r.Post("/workspaces/{workspaceID}/members", workspaceHandler.InviteMember)
 			r.Delete("/workspaces/{workspaceID}/members/{userID}", workspaceHandler.RemoveMember)
+			r.Put("/workspaces/{workspaceID}/members/{userID}", workspaceHandler.UpdateMemberRole)
+			r.Post("/workspaces/{workspaceID}/leave", workspaceHandler.Leave)
 			r.Post("/workspaces/{workspaceID}/labels", labelHandler.Create)
 			r.Get("/workspaces/{workspaceID}/labels", labelHandler.List)
+			r.Put("/workspaces/{workspaceID}", workspaceHandler.Rename)
+			r.Delete("/workspaces/{workspaceID}", workspaceHandler.Delete)
 
 			// Projects
 			r.Post("/workspaces/{workspaceID}/projects", projectHandler.Create)
