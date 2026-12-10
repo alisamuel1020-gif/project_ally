@@ -392,7 +392,7 @@ export default function SettingsPage() {
 
       {/* Members */}
       {currentWorkspace && (
-        <section>
+        <section id="members">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-xs font-medium uppercase tracking-wider text-slate-500">
               Members ({members?.length ?? 0})

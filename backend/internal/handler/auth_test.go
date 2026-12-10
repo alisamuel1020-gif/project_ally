@@ -8,16 +8,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ali-samuel/ally/internal/handler"
+	repodb "github.com/ali-samuel/ally/internal/repository/db"
 	"github.com/ali-samuel/ally/internal/service"
 	"github.com/ali-samuel/ally/internal/testutil"
-	repodb "github.com/ali-samuel/ally/internal/repository/db"
 )
 
 func setupAuthRouter(t *testing.T) http.Handler {
 	t.Helper()
-	db          := testutil.SetupTestDB(t)
-	queries     := repodb.New(db)
-	authSvc     := service.NewAuthService(queries, testutil.TestJWTSecret)
+	db := testutil.SetupTestDB(t)
+	queries := repodb.New(db)
+	authSvc := service.NewAuthService(queries, testutil.TestJWTSecret)
 	authHandler := handler.NewAuthHandler(authSvc)
 	return handler.NewTestRouter(authHandler)
 }
@@ -76,7 +76,7 @@ func TestRegister(t *testing.T) {
 
 func TestLogin(t *testing.T) {
 	router := setupAuthRouter(t)
-	email  := testutil.UniqueEmail("login")
+	email := testutil.UniqueEmail("login")
 
 	testutil.MakeRequest(t, router, http.MethodPost, "/api/v1/auth/register",
 		map[string]any{
@@ -109,7 +109,7 @@ func TestLogin(t *testing.T) {
 
 func TestGetMe(t *testing.T) {
 	router := setupAuthRouter(t)
-	email  := testutil.UniqueEmail("getme")
+	email := testutil.UniqueEmail("getme")
 
 	w := testutil.MakeRequest(t, router, http.MethodPost, "/api/v1/auth/register",
 		map[string]any{

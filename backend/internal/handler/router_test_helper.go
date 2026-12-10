@@ -24,7 +24,7 @@ func NewTestRouter(authHandler *AuthHandler) *chi.Mux {
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/register", authHandler.Register)
-			r.Post("/login",    authHandler.Login)
+			r.Post("/login", authHandler.Login)
 		})
 
 		r.Group(func(r chi.Router) {

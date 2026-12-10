@@ -43,7 +43,6 @@ export function useUpdateProject() {
   return useMutation({
     mutationFn: async ({
       projectId,
-      workspaceId,
       data,
     }: {
       projectId: string

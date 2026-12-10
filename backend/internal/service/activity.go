@@ -8,8 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/sqlc-dev/pqtype"
 
-	db "github.com/ali-samuel/ally/internal/repository/db"
 	"github.com/ali-samuel/ally/internal/model"
+	db "github.com/ali-samuel/ally/internal/repository/db"
 )
 
 type ActivityService struct {

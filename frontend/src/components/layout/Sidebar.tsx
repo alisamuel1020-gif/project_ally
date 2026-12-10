@@ -16,10 +16,10 @@ import { cn } from '@/lib/utils'
 
 const navItems = [
   { icon: LayoutDashboard, label: 'Dashboard', href: '/dashboard' },
-  { icon: LayoutList,      label: 'Issues',    href: 'issues' },
-  { icon: Layers,          label: 'Board',     href: 'board' },
-  { icon: RefreshCw,       label: 'Sprints',   href: 'sprints' },
-  { icon: Users,           label: 'Members',   href: 'members' },
+  { icon: LayoutList, label: 'Issues', href: 'issues' },
+  { icon: Layers, label: 'Board', href: 'board' },
+  { icon: RefreshCw, label: 'Sprints', href: 'sprints' },
+  { icon: Users, label: 'Members', href: '/settings#members' },
 ]
 
 export default function Sidebar() {
@@ -29,7 +29,7 @@ export default function Sidebar() {
   const logout = useLogout()
 
   const getHref = (item: typeof navItems[0]) => {
-    if (item.href === '/dashboard') return '/dashboard'
+    if (item.href.startsWith('/')) return item.href
     if (!currentProject) return '/dashboard'
     return `/projects/${currentProject.id}/${item.href}`
   }
@@ -43,7 +43,7 @@ export default function Sidebar() {
       </Link>
 
       <div className="mb-2 flex justify-center">
-          <WorkspaceSwitcher />
+        <WorkspaceSwitcher />
       </div>
 
       <div className="flex flex-col gap-1 flex-1 w-full px-2">
@@ -51,7 +51,9 @@ export default function Sidebar() {
           const href = getHref(item)
           const isActive = item.href === '/dashboard'
             ? pathname === '/dashboard'
-            : pathname.includes(item.href)
+            : item.href.startsWith('/')
+              ? pathname === '/settings'
+              : pathname.includes(item.href)
 
           return (
             <Tooltip key={item.href} delayDuration={0}>
